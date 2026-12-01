@@ -23,11 +23,18 @@ import GlyphTexture from './GlyphTexture.astro';
 interface Props {
   name: string;
   portrait?: ImageMetadata;
+  /**
+   * Pixel-art portrait animation: a horizontal strip of `frames` square frames
+   * on a transparent background. At rest the card shows the last frame; a
+   * pointer entering the card plays the strip once and it stays on the last
+   * frame again.
+   */
+  sprite?: { image: ImageMetadata; frames: number; fps?: number };
   /** Seed for the placeholder texture, so the three cards are not identical. */
   seed?: number;
 }
 
-const { name, portrait, seed = 0x1e7 } = Astro.props;
+const { name, portrait, sprite, seed = 0x1e7 } = Astro.props;
 
 const initials = name
   .split(/\s+/)
@@ -40,13 +47,23 @@ const T = '6.557%'; /* 32/488  */
 const BAND = '21.721%'; /* 106/488 */
 ---
 
-<article class="person relative aspect-[316/488] w-full bg-ink-raised">
+<article
+  class="person relative aspect-[316/488] w-full bg-ink-raised"
+  data-sprite={sprite ? "" : undefined}
+>
   <div
     class="absolute h-[71.721%] overflow-hidden"
     style={`left:${L};right:${R};top:${T}`}
   >
     {
-      portrait ? (
+      sprite ? (
+        <div
+          role="img"
+          aria-label={`${name}, portrét`}
+          class="sprite"
+          style={`--frames:${sprite.frames};--steps:${sprite.frames - 1};--dur:${(sprite.frames / (sprite.fps ?? 15)).toFixed(2)}s;background-image:url(${sprite.image.src})`}
+        />
+      ) : portrait ? (
         <img
           src={portrait.src}
           alt={`${name}, portrét`}
@@ -100,6 +117,17 @@ const BAND = '21.721%'; /* 106/488 */
   </h3>
 </article>
 
+<script>
+  // Play the portrait once per hover; the class is dropped on animationend, and
+  // the resting state is already the last frame, so nothing jumps.
+  document.querySelectorAll<HTMLElement>('.person[data-sprite]').forEach((card) => {
+    const sprite = card.querySelector<HTMLElement>('.sprite');
+    if (!sprite) return;
+    card.addEventListener('pointerenter', () => card.classList.add('playing'));
+    sprite.addEventListener('animationend', () => card.classList.remove('playing'));
+  });
+</script>
+
 <style>
   /* Everything inside the card is sized off the card's own width, so the
      name always fits the 252px band — whether the cards sit three across or
@@ -109,6 +137,36 @@ const BAND = '21.721%'; /* 106/488 */
   }
   .name {
     font-size: 11cqi;
+  }
+  /* The strip is square; fit its height to the slot and centre it, so the
+     sides are the part that is cropped. Resting position is the last frame. */
+  .sprite {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    height: 100%;
+    aspect-ratio: 1;
+    transform: translateX(-50%);
+    background-repeat: no-repeat;
+    background-size: calc(var(--frames) * 100%) 100%;
+    background-position: 100% 0;
+    image-rendering: pixelated;
+  }
+  .playing .sprite {
+    animation: sprite-play var(--dur) steps(var(--steps), end) 1 forwards;
+  }
+  @keyframes sprite-play {
+    from {
+      background-position: 0% 0;
+    }
+    to {
+      background-position: 100% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .playing .sprite {
+      animation: none;
+    }
   }
   .monogram {
     font-size: 34cqi;
